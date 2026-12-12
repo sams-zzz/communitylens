@@ -10,6 +10,7 @@ from typing import Protocol
 import requests
 
 from communitylens.domain.models import Chunk
+from communitylens.domain.tickers import mentions
 from communitylens.rag.chunking import make_chunks
 
 _TIMEOUT = 15
@@ -48,6 +49,8 @@ class HackerNewsSource:
                 "tags": "(story,comment)",
                 "numericFilters": f"created_at_i>{int(since.timestamp())}",
                 "hitsPerPage": self._per_page,
+                # Sans cela, « Boeing » ramène « being » et « Nike » ramène « like ».
+                "typoTolerance": "false",
             },
             headers={"User-Agent": _UA},
             timeout=_TIMEOUT,
@@ -64,6 +67,8 @@ class HackerNewsSource:
                 )
                 if part
             )
+            if not mentions(ticker, body):
+                continue
             url = f"https://news.ycombinator.com/item?id={hit['objectID']}"
             chunks += make_chunks(
                 ticker, self.name, "community", _iso(hit["created_at_i"]), url, body
@@ -119,6 +124,8 @@ class RedditSource:
                     continue
                 url = f"https://www.reddit.com{post['permalink']}"
                 body = f"{post.get('title', '')} {post.get('selftext', '')}"
+                if not mentions(ticker, body):
+                    continue
                 chunks += make_chunks(
                     ticker, self.name, "community", _iso(post["created_utc"]), url, body
                 )

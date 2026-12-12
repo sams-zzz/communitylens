@@ -4,6 +4,8 @@ from __future__ import annotations
 
 
 import os
+import time
+from collections import deque
 
 from fastapi import FastAPI, HTTPException, Path
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from communitylens import __version__
+from communitylens.alerts import TooManyAlerts
 from communitylens.config import Settings
 from communitylens.domain.models import Analysis
 from communitylens.domain.tickers import company_name
@@ -28,16 +31,43 @@ class VoteRequest(BaseModel):
     useful: bool
 
 
+class AlertRequest(BaseModel):
+    """Limite de perte et niveau de risque qui déclenche le message."""
+
+    ticker: str = Field(pattern=_TICKER)
+    limit_pct: float = Field(ge=0.5, le=50)
+    trigger_pct: float = Field(ge=1, le=90)
+
+
+class RateLimiter:
+    """Limite globale : une création d'alerte publie dans Discord."""
+
+    def __init__(self, limit: int = 10, window: float = 60.0) -> None:
+        self._limit, self._window = limit, window
+        self._calls: deque[float] = deque()
+
+    def allow(self) -> bool:
+        """Dit si un appel de plus est accepté."""
+        now = time.monotonic()
+        while self._calls and now - self._calls[0] > self._window:
+            self._calls.popleft()
+        if len(self._calls) >= self._limit:
+            return False
+        self._calls.append(now)
+        return True
+
+
 def create_app(services: Services) -> FastAPI:
     """Construit l'application à partir de ses dépendances."""
     app = FastAPI(title="CommunityLens", version=__version__)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[services.settings.cors_origin],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
     )
     analyses = AnalysisService(services)
+    limiter = RateLimiter()
 
     @app.get("/health")
     def health() -> dict:
@@ -67,6 +97,35 @@ def create_app(services: Services) -> FastAPI:
         if payload is None:
             raise HTTPException(404, f"Aucun historique pour {ticker}.")
         return payload
+
+    @app.get("/v1/tickers/{ticker}/scenarios")
+    def scenarios(ticker: str = Path(pattern=_TICKER)) -> list[list[float]]:
+        """Renvoie les variations simulées, en pourcentage ; le montant reste dans le navigateur."""
+        payload = services.store.get_json(f"serving/scenarios/{ticker}.json")
+        if payload is None:
+            raise HTTPException(404, f"Aucun scénario pour {ticker}.")
+        return payload
+
+    @app.post("/v1/alerts", status_code=201)
+    def create_alert(request: AlertRequest) -> dict:
+        """Crée une alerte et la confirme dans le salon Discord."""
+        if not limiter.allow():
+            raise HTTPException(429, "Trop de demandes. Réessayez dans une minute.")
+        try:
+            alert, notified = services.alerts.create(
+                request.ticker, request.limit_pct, request.trigger_pct
+            )
+        except LookupError as error:
+            raise HTTPException(404, f"Le titre {request.ticker} n'est pas suivi.") from error
+        except TooManyAlerts as error:
+            raise HTTPException(409, "Le nombre maximal d'alertes est atteint.") from error
+        return {**alert.model_dump(), "notified": notified}
+
+    @app.delete("/v1/alerts/{alert_id}", status_code=204)
+    def delete_alert(alert_id: str = Path(pattern=_ANALYSIS_ID)) -> None:
+        """Supprime une alerte ; son identifiant n'est connu que de son créateur."""
+        if not services.alerts.delete(alert_id):
+            raise HTTPException(404, "Cette alerte n'existe pas.")
 
     @app.get("/v1/analyses/{analysis_id}")
     def shared_analysis(analysis_id: str = Path(pattern=_ANALYSIS_ID)) -> Analysis:

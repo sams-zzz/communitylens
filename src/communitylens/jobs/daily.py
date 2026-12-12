@@ -57,6 +57,9 @@ def publish_forecasts(services: Services, prices: pd.DataFrame) -> str:
         services.store.put_json(
             f"serving/history/{forecast.ticker}.json", run.history[forecast.ticker]
         )
+        services.store.put_json(
+            f"serving/scenarios/{forecast.ticker}.json", run.scenarios[forecast.ticker]
+        )
     log_event(
         "forecasts_published",
         version=version,
@@ -121,11 +124,13 @@ def run_job(
     """Enchaîne toutes les étapes."""
     prices = collect_prices(services, tickers, prices_file)
     as_of = publish_forecasts(services, prices)
+    alerts_sent = services.alerts.refresh()
     edgar = None
     if services.settings.sec_user_agent:
         edgar = EdgarSource(services.settings.sec_user_agent)
     indexed = index_texts(services, tickers, as_of, build_sources(posts_file), edgar)
     summary = {"as_of": as_of, "indexed_passages": indexed, "tickers": len(tickers)}
+    summary["alerts_sent"] = alerts_sent
     log_event("job_finished", **summary)
     return summary
 

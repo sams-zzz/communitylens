@@ -159,3 +159,30 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 24px 32px; color: var(--m
   .next-line { animation: reveal 700ms ease-out; transform-box: fill-box; transform-origin: center; }
   @keyframes reveal { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 }
+
+.wallet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px 32px; margin-bottom: 40px; padding: 20px; background: var(--sheet); border: 2px solid var(--ink); }
+.wallet[hidden] { display: none; }
+.wallet h2 { margin-bottom: 16px; }
+.wallet label { display: block; margin-bottom: 4px; }
+.amount-row { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+.amount-row input { flex: 0 1 9rem; font-weight: 700; font-size: 1.25rem; }
+#limit { width: 100%; padding: 0; border: 0; accent-color: var(--oxblood); }
+.wallet-count { margin: 16px 0 4px; }
+.wallet-count strong { display: block; color: var(--oxblood); font-size: 3.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.wallet-range, .wallet-note, .alert-result { color: var(--muted); }
+.wallet-note { grid-column: 1 / -1; margin: 0; font-size: 0.9375rem; max-width: 80ch; }
+#wallet-chart svg { display: block; width: 100%; height: auto; }
+.path { fill: none; stroke: var(--pine); stroke-width: 1.2; opacity: 0.35; }
+.path.hit { stroke: var(--oxblood); opacity: 0.7; }
+.start-line { stroke: var(--ink); }
+.limit-line { stroke: var(--oxblood); stroke-width: 2; stroke-dasharray: 7 5; }
+.limit-label { fill: var(--oxblood); font-weight: 700; }
+.alert-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.alert-form label { margin: 0; }
+select { padding: 9px 10px; font: inherit; color: inherit; background: var(--sheet); border: 2px solid var(--ink); border-radius: 2px; }
+.alert-result { min-height: 1.5em; margin: 8px 0 0; }
+@media (max-width: 800px) { .wallet { grid-template-columns: minmax(0, 1fr); padding: 16px 12px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .path.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+}

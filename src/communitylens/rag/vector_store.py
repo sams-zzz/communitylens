@@ -49,6 +49,8 @@ class LocalVectorStore:
         self, vector: np.ndarray, ticker: str, since: str, top_k: int
     ) -> list[tuple[Chunk, np.ndarray]]:
         """Filtre puis classe tous les passages en mémoire."""
+        # Le job écrit l'index depuis un autre processus : l'API doit relire la dernière version.
+        self._records = self._store.get_json(self.KEY) or {}
         minimum = to_timestamp(since)
         hits = []
         for record in self._records.values():

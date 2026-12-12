@@ -12,6 +12,8 @@ const STATUS = {
 };
 let tickers = [];
 let current = null;
+let scenarios = [];
+const SHOWN_PATHS = 140;
 
 async function getJson(path, options) {
   const response = await fetch(API + path, options);
@@ -166,11 +168,15 @@ function renderMode(generation, passages) {
   mode.hidden = !mode.textContent;
 }
 
-function render(analysis, history) {
+function render(analysis, history, paths = []) {
   current = analysis;
+  scenarios = paths;
+  // Visible avant le dessin : les graphiques mesurent leur largeur.
+  $("report").hidden = false;
   const f = analysis.forecast;
-  const direction = f.volatility_pct >= f.usual_volatility_pct ? "plus agitée" : "plus calme";
-  $("headline").textContent = `L'action ${analysis.company} devrait être ${direction} que d'habitude cette semaine.`;
+  const ratio = f.volatility_pct / f.usual_volatility_pct;
+  const direction = ratio > 1.1 ? "plus agitée que" : ratio < 0.9 ? "plus calme que" : "à peu près aussi agitée que";
+  $("headline").textContent = `L'action ${analysis.company} devrait être ${direction} d'habitude cette semaine.`;
   $("dated").textContent = `Données du ${dateFr(f.as_of)}. Prévision à ${f.horizon_days} jours de bourse.`;
   $("corridor-reading").textContent =
     `Volatilité annualisée prévue : ${fr(f.volatility_pct)} %, probablement entre ${fr(f.low_pct)} % et ${fr(f.high_pct)} %. ` +
@@ -183,8 +189,82 @@ function render(analysis, history) {
   renderMode(analysis.generation, analysis.passages);
   $("vote-result").textContent = "";
   ["vote-yes", "vote-no"].forEach((id) => { $(id).disabled = false; });
-  $("report").hidden = false;
+  document.querySelector(".wallet").hidden = !paths.length;
+  $("wallet-company").textContent = analysis.company;
+  $("alert-result").textContent = "";
+  updateWallet(true);
   $("status").textContent = "";
+}
+
+const euros = (value) => Math.round(value).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+
+function walletInputs() {
+  const amount = Math.min(1e7, Math.max(0, Number($("amount").value) || 0));
+  return { amount, limit: Number($("limit").value) };
+}
+
+function drawWallet(animate) {
+  const { amount, limit } = walletInputs();
+  const width = Math.max(280, $("wallet-chart").clientWidth || 640);
+  const height = width < 500 ? 260 : 340;
+  const margin = { top: 14, right: 12, bottom: 28, left: 70 };
+  const days = scenarios[0].length;
+  const sorted = scenarios.flat().sort((a, b) => a - b);
+  const low = Math.min(sorted[Math.floor(sorted.length * 0.004)], -limit * 1.15);
+  const high = sorted[Math.floor(sorted.length * 0.994)];
+  const x = (day) => margin.left + (day / days) * (width - margin.left - margin.right);
+  const y = (pct) => margin.top + ((high - pct) / (high - low)) * (height - margin.top - margin.bottom);
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Scénarios simulés pour ${euros(amount)} sur 5 jours de bourse.` });
+  const clip = svgEl("clipPath", { id: "wallet-clip" });
+  clip.append(svgEl("rect", { x: margin.left, y: margin.top, width: width - margin.left - margin.right, height: height - margin.top - margin.bottom }));
+  svg.append(clip);
+  const lines = svgEl("g", { "clip-path": "url(#wallet-clip)" });
+  // Les chemins qui touchent la limite sont dessinés en dernier, pour rester visibles.
+  const shown = scenarios.slice(0, SHOWN_PATHS).map((path, i) => ({ path, i, hit: Math.min(...path) <= -limit }));
+  shown.sort((a, b) => a.hit - b.hit).forEach(({ path, i, hit }) => {
+    const points = [0, ...path].map((pct, day) => `${x(day)},${y(pct)}`).join(" ");
+    const line = svgEl("polyline", { points, pathLength: 1, class: `path${hit ? " hit" : ""}${animate ? " draw" : ""}` });
+    if (animate) line.style.animationDelay = `${(i % 35) * 18}ms`;
+    lines.append(line);
+  });
+  svg.append(lines);
+  [0, -limit].forEach((pct) => {
+    svg.append(svgEl("line", { class: pct ? "limit-line" : "start-line", x1: margin.left, x2: width - margin.right, y1: y(pct), y2: y(pct) }));
+    svg.append(svgEl("text", { class: pct ? "axis limit-label" : "axis", x: margin.left - 8, y: y(pct) + 4, "text-anchor": "end" }, euros(amount * (1 + pct / 100))));
+  });
+  svg.append(svgEl("text", { class: "axis", x: margin.left, y: height - 6 }, "Aujourd'hui"));
+  svg.append(svgEl("text", { class: "axis", x: width - margin.right, y: height - 6, "text-anchor": "end" }, `Dans ${days} jours de bourse`));
+  $("wallet-chart").replaceChildren(svg);
+}
+
+function updateWallet(animate = false) {
+  if (!scenarios.length) return;
+  const { amount, limit } = walletInputs();
+  const hits = scenarios.filter((path) => Math.min(...path) <= -limit).length;
+  const ends = scenarios.map((path) => path[path.length - 1]).sort((a, b) => a - b);
+  const at = (share) => amount * (1 + ends[Math.floor(ends.length * share)] / 100);
+  $("limit-value").textContent = `${euros((amount * limit) / 100)} (${fr(limit)}\u00a0%)`;
+  const strong = document.createElement("strong");
+  strong.textContent = hits.toLocaleString("fr-FR");
+  $("wallet-count").replaceChildren(strong, document.createTextNode(` scénarios sur ${scenarios.length.toLocaleString("fr-FR")} touchent votre limite.`));
+  $("wallet-range").textContent = `Dans 8 cas sur 10, vous auriez entre ${euros(at(0.1))} et ${euros(at(0.9))} à la fin.`;
+  drawWallet(animate);
+}
+
+async function createAlert(event) {
+  event.preventDefault();
+  const result = $("alert-result");
+  try {
+    const alert = await getJson("/v1/alerts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticker: current.ticker, limit_pct: walletInputs().limit, trigger_pct: Number($("trigger").value) }),
+    });
+    const where = alert.notified ? "Confirmation envoyée dans Discord." : "Discord n'est pas configuré : aucun message n'a été envoyé.";
+    result.textContent = `Alerte créée. Risque actuel : ${fr(alert.probability_pct)} %. ${where}`;
+  } catch (error) {
+    result.textContent = error.message;
+  }
 }
 
 function findTicker(query) {
@@ -200,12 +280,13 @@ function findTicker(query) {
 async function loadTicker(ticker) {
   $("status").textContent = "Vérification en cours.";
   try {
-    const [analysis, history] = await Promise.all([
+    const [analysis, history, paths] = await Promise.all([
       getJson(`/v1/tickers/${ticker}/analysis`),
       getJson(`/v1/tickers/${ticker}/history`),
+      getJson(`/v1/tickers/${ticker}/scenarios`).catch(() => []),
     ]);
     window.location.hash = `#/analyse/${analysis.id}`;
-    render(analysis, history);
+    render(analysis, history, paths);
   } catch (error) {
     $("report").hidden = true;
     $("status").textContent = error.message;
@@ -217,7 +298,10 @@ async function loadShared(id) {
   try {
     const analysis = await getJson(`/v1/analyses/${id}`);
     const history = await getJson(`/v1/tickers/${analysis.ticker}/history`).catch(() => []);
-    render(analysis, history);
+    // Les scénarios suivent la dernière prévision : on ne les montre pas sur une analyse plus ancienne.
+    const fresh = history.length && history[history.length - 1].date === analysis.forecast.as_of;
+    const paths = fresh ? await getJson(`/v1/tickers/${analysis.ticker}/scenarios`).catch(() => []) : [];
+    render(analysis, history, paths);
   } catch (error) {
     $("report").hidden = true;
     $("status").textContent = error.status === 404 ? "Ce lien ne correspond à aucune analyse." : error.message;
@@ -320,6 +404,10 @@ $("search").addEventListener("submit", (event) => {
   if (found) loadTicker(found.ticker);
   else $("status").textContent = "Ce titre n'est pas suivi. Essayez Apple, Microsoft ou Coca-Cola.";
 });
+$("amount").addEventListener("input", () => updateWallet());
+$("limit").addEventListener("input", () => updateWallet());
+$("replay").addEventListener("click", () => updateWallet(true));
+$("alert-form").addEventListener("submit", createAlert);
 $("vote-yes").addEventListener("click", () => vote(true));
 $("vote-no").addEventListener("click", () => vote(false));
 $("copy").addEventListener("click", async () => {

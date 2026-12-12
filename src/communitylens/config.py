@@ -29,6 +29,11 @@ class Settings:
     output_price_per_million: float = 0.0
     cors_origin: str = "*"
     sec_user_agent: str = ""
+    discord_webhook: str = ""
+    azure_openai_endpoint: str = ""
+    azure_openai_deployment: str = "gpt-5.4-mini"
+    azure_openai_key: str = ""
+    azure_openai_effort: str = "low"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -54,4 +59,9 @@ class Settings:
             output_price_per_million=float(env("CL_OUTPUT_PRICE", cls.output_price_per_million)),
             cors_origin=env("CL_CORS_ORIGIN", cls.cors_origin),
             sec_user_agent=env("CL_SEC_USER_AGENT", cls.sec_user_agent),
+            discord_webhook=env("CL_DISCORD_WEBHOOK", cls.discord_webhook),
+            azure_openai_endpoint=env("CL_AZURE_OPENAI_ENDPOINT", cls.azure_openai_endpoint),
+            azure_openai_deployment=env("CL_AZURE_OPENAI_DEPLOYMENT", cls.azure_openai_deployment),
+            azure_openai_key=env("CL_AZURE_OPENAI_KEY", cls.azure_openai_key),
+            azure_openai_effort=env("CL_AZURE_OPENAI_EFFORT", cls.azure_openai_effort),
         )

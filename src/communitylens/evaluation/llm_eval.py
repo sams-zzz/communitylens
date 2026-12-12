@@ -20,7 +20,7 @@ _LABELS = {
     "F4": "Niveau de l'intervalle (%)",
     "F5": "Horizon (jours)",
     "F6": "Volatilité annualisée sur 20 jours (%)",
-    "F7": "Volatilité annualisée sur 60 jours (%)",
+    "F7": "Volatilité habituelle à 5 jours, médiane sur un an (%)",
 }
 STATUSES = ("soutenue", "contredite", "non_verifiable")
 

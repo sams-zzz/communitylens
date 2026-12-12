@@ -30,6 +30,9 @@ class Forecast(BaseModel):
     coverage_60d_pct: float
     last_close: float
     change_5d_pct: float
+    change_1m_pct: float | None = None
+    change_1y_pct: float | None = None
+    from_high_1y_pct: float | None = None
     attributions: list[Attribution]
     model_version: str
 
@@ -107,6 +110,21 @@ class Generation(BaseModel):
     output_tokens: int = 0
     cost_usd: float = 0.0
     latency_ms: int = 0
+
+
+class Alert(BaseModel):
+    """Alerte anonyme : ni montant, ni identité."""
+
+    id: str
+    ticker: str
+    limit_pct: float
+    trigger_pct: float
+    start_close: float
+    created_at: str
+    state: Literal["calme", "risque", "franchie"] = "calme"
+    change_pct: float = 0.0
+    probability_pct: float = 0.0
+    as_of: str = ""
 
 
 class Analysis(BaseModel):

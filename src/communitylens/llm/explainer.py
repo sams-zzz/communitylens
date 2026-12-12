@@ -37,12 +37,18 @@ def build_fact_pack(forecast: Forecast, company: str, passages: list[Passage]) -
         ("Niveau de l'intervalle (%)", float(forecast.level_pct)),
         ("Horizon (jours)", float(forecast.horizon_days)),
         ("Volatilité annualisée sur 20 jours (%)", forecast.recent_volatility_pct),
-        ("Volatilité annualisée sur 60 jours (%)", forecast.usual_volatility_pct),
+        ("Volatilité habituelle à 5 jours, médiane sur un an (%)", forecast.usual_volatility_pct),
         ("Couverture observée sur 60 jours (%)", forecast.coverage_60d_pct),
         ("Dernier cours ($)", forecast.last_close),
         ("Variation sur 5 jours (%)", forecast.change_5d_pct),
     ]
     labels += [(f"Effet : {item.label} (%)", item.effect_pct) for item in forecast.attributions]
+    optional = [
+        ("Variation du cours sur 1 mois (%)", forecast.change_1m_pct),
+        ("Variation du cours sur 1 an (%)", forecast.change_1y_pct),
+        ("Écart au plus haut cours de clôture sur 1 an (%)", forecast.from_high_1y_pct),
+    ]
+    labels += [(label, value) for label, value in optional if value is not None]
     facts = [
         Fact(id=f"F{index}", label=label, value=value)
         for index, (label, value) in enumerate(labels, start=1)

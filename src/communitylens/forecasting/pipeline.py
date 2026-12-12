@@ -15,6 +15,7 @@ from communitylens.domain.models import Attribution, Forecast
 from communitylens.forecasting.conformal import adaptive_intervals
 from communitylens.forecasting.features import FEATURE_LABELS, FEATURES, HORIZON, build_panel
 from communitylens.forecasting.model import VolatilityModel
+from communitylens.forecasting.scenarios import simulate, standardized_paths
 
 ANNUALIZE = math.sqrt(252) * 100
 CALIBRATION_DAYS = 250
@@ -22,6 +23,7 @@ RETRAIN_DAYS = 21
 MIN_TRAIN_ROWS = 500
 WINDOW = 60
 COVERAGE_DAYS = 60
+USUAL_DAYS = 250
 LEVEL = 0.8
 
 
@@ -39,6 +41,7 @@ class ForecastRun:
     forecasts: list[Forecast]
     history: dict[str, list[dict]] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
+    scenarios: dict[str, list[list[float]]] = field(default_factory=dict)
 
 
 def _calibration_predictions(panel: pd.DataFrame) -> pd.DataFrame:
@@ -60,6 +63,19 @@ def _calibration_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     if not parts:
         raise ValueError("Historique insuffisant pour calibrer les intervalles")
     return pd.concat(parts, ignore_index=True)
+
+
+def _long_changes(close: pd.Series) -> dict[str, float]:
+    """Variations sur 1 mois et 1 an, et écart au plus haut : des faits utiles pour vérifier."""
+    if len(close) <= USUAL_DAYS:
+        return {}
+    last = float(close.iloc[-1])
+    references = {
+        "change_1m_pct": close.iloc[-22],
+        "change_1y_pct": close.iloc[-USUAL_DAYS - 1],
+        "from_high_1y_pct": close.tail(USUAL_DAYS).max(),
+    }
+    return {name: round((last / float(ref) - 1) * 100, 1) for name, ref in references.items()}
 
 
 def _ticker_forecast(
@@ -94,7 +110,9 @@ def _ticker_forecast(
         level_pct=int(LEVEL * 100),
         horizon_days=HORIZON,
         recent_volatility_pct=round(float(to_annual_pct(last_row["log_vol_20"])), 1),
-        usual_volatility_pct=round(float(to_annual_pct(last_row["log_vol_60"])), 1),
+        usual_volatility_pct=round(
+            float(to_annual_pct(group["log_vol_5"].tail(USUAL_DAYS).median())), 1
+        ),
         coverage_60d_pct=round(coverage * 100, 1),
         last_close=round(float(last_row["close"]), 2),
         change_5d_pct=round(float(last_row["return_5"]) * 100, 1),
@@ -139,14 +157,20 @@ def run_forecast(prices: pd.DataFrame, git_sha: str = "unknown") -> ForecastRun:
     calibration = _calibration_predictions(panel)
     run = ForecastRun(model=model, manifest=manifest, forecasts=[])
     last_date = panel["date"].max()
+    paths = standardized_paths(calibration)
     for ticker, group in calibration.sort_values("date").groupby("ticker"):
         row = panel[(panel["ticker"] == ticker) & (panel["date"] == last_date)]
         forecast, history = (None, [])
         if not row.empty:
             forecast, history = _ticker_forecast(group, model, row.iloc[0], version)
+        if forecast is not None:
+            closes = panel.loc[panel["ticker"] == ticker].sort_values("date")["close"]
+            forecast = forecast.model_copy(update=_long_changes(closes))
         if forecast is None:
             run.skipped.append(str(ticker))
             continue
         run.forecasts.append(forecast)
         run.history[str(ticker)] = history
+        prediction = float(model.predict(row.iloc[0][FEATURES].to_numpy(dtype=float)))
+        run.scenarios[str(ticker)] = simulate(paths, prediction).round(2).tolist()
     return run

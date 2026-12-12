@@ -125,6 +125,63 @@ class OllamaClient:
         )
 
 
+class AzureOpenAIClient:
+    """Adaptateur Azure OpenAI : sortie structurée, identité managée ou clé en local."""
+
+    name = "azure"
+    SCOPE = "https://cognitiveservices.azure.com/.default"
+
+    def __init__(
+        self, endpoint: str, deployment: str, key: str = "", effort: str = "low", credential=None
+    ) -> None:
+        if not endpoint:
+            raise ValueError("CL_AZURE_OPENAI_ENDPOINT est vide")
+        self._url = f"{endpoint.rstrip('/')}/openai/v1/chat/completions"
+        self.model_id = deployment
+        self._key = key
+        self._effort = effort
+        self._credential = credential
+
+    def _headers(self) -> dict[str, str]:
+        if self._key:
+            return {"api-key": self._key}
+        if self._credential is None:
+            # pylint: disable-next=import-outside-toplevel
+            from azure.identity import DefaultAzureCredential
+
+            self._credential = DefaultAzureCredential()
+        return {"Authorization": f"Bearer {self._credential.get_token(self.SCOPE).token}"}
+
+    def complete(self, system: str, user: str, schema: dict) -> LLMResult:
+        """Appelle le modèle en imposant le schéma de sortie."""
+        body = {
+            "model": self.model_id,
+            "max_completion_tokens": 4000,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "explanation", "strict": True, "schema": schema},
+            },
+        }
+        if self._effort:
+            body["reasoning_effort"] = self._effort
+        try:
+            response = requests.post(self._url, json=body, headers=self._headers(), timeout=60)
+            response.raise_for_status()
+            payload = response.json()
+            text = payload["choices"][0]["message"]["content"]
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            # Réseau, authentification ou réponse filtrée : le code prend le relais.
+            raise LLMError(type(error).__name__) from error
+        usage = payload.get("usage", {})
+        return LLMResult(
+            text or "", usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+        )
+
+
 class DemoClient:
     """Mode sans LLM, à règles simples. L'interface l'indique toujours clairement."""
 
@@ -142,7 +199,7 @@ class DemoClient:
             f"{french_number(values['F1'])} % [F1], avec un intervalle à {values['F4']:.0f} % [F4] "
             f"allant de {french_number(values['F2'])} % [F2] "
             f"à {french_number(values['F3'])} % [F3]. "
-            f"Sa référence récente est de {french_number(values['F7'])} % [F7]."
+            f"Son niveau habituel est de {french_number(values['F7'])} % [F7]."
         )
         result = Explanation(
             summary=summary,
@@ -160,7 +217,7 @@ def french_number(value: float) -> str:
 def _demo_claim(passage, values: dict[str, float]) -> Claim:
     first = re.split(r"(?<=[.!?])\s", passage.text.strip())[0][:180]
     text = f"Un message indique : « {first} » [{passage.id}]"
-    lowered = passage.text.lower()
+    lowered = first.lower()  # le verdict doit porter sur la phrase citée
     evidence = ["F1", "F7", passage.id]
     if re.search(r"calme|tranquille|stable", lowered):
         status = "contredite" if values["F1"] >= values["F7"] else "soutenue"
@@ -180,6 +237,13 @@ def build_llm_client(settings, session=None) -> LLMClient:
             settings.bedrock_model_id,
             settings.guardrail_id,
             settings.guardrail_version,
+        )
+    if settings.llm_backend == "azure":
+        return AzureOpenAIClient(
+            settings.azure_openai_endpoint,
+            settings.azure_openai_deployment,
+            settings.azure_openai_key,
+            settings.azure_openai_effort,
         )
     if settings.llm_backend == "ollama":
         return OllamaClient(settings.ollama_url, settings.ollama_model)

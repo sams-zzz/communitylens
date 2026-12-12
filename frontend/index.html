@@ -32,6 +32,29 @@
       <p id="dated" class="dated"></p>
     </section>
 
+    <section class="wallet" aria-labelledby="wallet-title">
+      <div class="wallet-controls">
+        <h2 id="wallet-title">Et pour mon argent ?</h2>
+        <label for="amount">J'ai placé</label>
+        <div class="amount-row"><input id="amount" type="number" min="1" max="10000000" step="100" value="4000" inputmode="numeric"><span>€ sur <span id="wallet-company"></span></span></div>
+        <label for="limit">Je ne veux pas perdre plus de <strong id="limit-value"></strong></label>
+        <input id="limit" type="range" min="1" max="15" step="0.5" value="5">
+        <p id="wallet-count" class="wallet-count" aria-live="polite"></p>
+        <p id="wallet-range" class="wallet-range"></p>
+        <button id="replay" type="button">Rejouer les scénarios</button>
+      </div>
+      <div class="wallet-view">
+        <div id="wallet-chart"></div>
+        <form id="alert-form" class="alert-form">
+          <label for="trigger">Me prévenir si le risque dépasse</label>
+          <select id="trigger"><option value="5">5 %</option><option value="10" selected>10 %</option><option value="20">20 %</option><option value="30">30 %</option></select>
+          <button type="submit">Créer l'alerte</button>
+        </form>
+        <p id="alert-result" class="alert-result" role="status"></p>
+      </div>
+      <p class="wallet-note">Chaque ligne reprend 5 jours de bourse réellement vécus, remis à l'échelle du risque prévu. Aucune tendance n'est supposée, et le taux de change n'est pas compté. Votre montant reste dans ce navigateur.</p>
+    </section>
+
     <section class="corridor" aria-labelledby="corridor-title">
       <h2 id="corridor-title">Le risque prévu et ce qui s'est réellement passé</h2>
       <p id="corridor-reading" class="reading"></p>

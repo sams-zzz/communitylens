@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+from communitylens.alerts import AlertService, DiscordNotifier
 from communitylens.config import Settings
-from communitylens.domain.models import Analysis
+from communitylens.domain.models import Analysis, Forecast
 from communitylens.domain.tickers import company_name
 from communitylens.llm.clients import LLMClient, build_llm_client
-from communitylens.llm.explainer import build_fact_pack, explain, freeze_analysis
+from communitylens.llm.explainer import PROMPT_VERSION, build_fact_pack, explain, freeze_analysis
 from communitylens.observability import emit_generation_metrics
 from communitylens.rag.embeddings import build_embedder
 from communitylens.rag.retriever import Retriever
 from communitylens.rag.vector_store import LocalVectorStore, S3VectorStore, VectorStore
 from communitylens.storage.objects import LocalObjectStore, ObjectStore, S3ObjectStore
 from communitylens.storage.repository import DynamoRepository, LocalRepository, Repository
+
+# Un repli est gardé peu de temps : assez pour limiter le coût, pas assez pour figer une panne.
+FALLBACK_TTL = timedelta(minutes=10)
 
 
 class UnknownTicker(LookupError):
@@ -34,6 +38,7 @@ class Services:
     retriever: Retriever
     llm: LLMClient
     embedder: object
+    alerts: AlertService
 
 
 class AnalysisService:
@@ -50,6 +55,16 @@ class AnalysisService:
             6,
         )
 
+    def _reusable(self, cached: Analysis | None, forecast: Forecast) -> bool:
+        """Refuse une analyse issue d'une autre prévision, d'un autre modèle ou d'un vieux repli."""
+        if cached is None or cached.forecast != forecast:
+            return False
+        trace, llm = cached.generation, self._services.llm
+        if (trace.model_id, trace.prompt_version) != (llm.model_id, PROMPT_VERSION):
+            return False
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(cached.created_at)
+        return not trace.fallback_used or age < FALLBACK_TTL
+
     def analyze(self, ticker: str) -> Analysis:
         """Renvoie l'analyse du jour, depuis le cache ou en la générant."""
         repository = self._services.repository
@@ -57,7 +72,7 @@ class AnalysisService:
         if forecast is None:
             raise UnknownTicker(ticker)
         cached = repository.cached_analysis(ticker, forecast.as_of)
-        if cached is not None:
+        if self._reusable(cached, forecast):
             return cached
         company = company_name(ticker)
         passages = self._services.retriever.retrieve(ticker, company, forecast.as_of)
@@ -111,4 +126,5 @@ def build_services(settings: Settings) -> Services:
         retriever=Retriever(embedder, vectors),
         llm=build_llm_client(settings, session),
         embedder=embedder,
+        alerts=AlertService(store, repository, DiscordNotifier(settings.discord_webhook)),
     )

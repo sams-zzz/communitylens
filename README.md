@@ -63,17 +63,33 @@ La méthode adaptative vise ce taux par construction : la largeur de l'intervall
 
 Un premier test sur 2015-2018 (`results/forecast_eval.json`, `make evaluate`) donne les mêmes conclusions sur la direction et l'intervalle.
 
+## Mon portefeuille et alertes
+
+L'utilisateur saisit un montant et une limite de perte. Le site montre 1 000 scénarios à 5 jours : des trajectoires réelles passées, remises à l'échelle du risque prévu (simulation historique filtrée). Une alerte prévient dans Discord quand le risque de toucher la limite dépasse le seuil choisi. Le montant ne quitte jamais le navigateur.
+
+Les probabilités ont été vérifiées sur le passé, sans utiliser le futur ([`results/scenario_calibration.json`](results/scenario_calibration.json)) :
+
+| Limite de perte | Risque annoncé | Fréquence observée |
+| --- | --- | --- |
+| 2 % | 36,3 % | 34,8 % |
+| 3 % | 24,4 % | 22,7 % |
+| 5 % | 11,4 % | 9,8 % |
+| 8 % | 4,2 % | 3,4 % |
+
+Le risque est légèrement surestimé, dans le sens de la prudence.
+
 ## État du projet
 
 | Élément | État |
 | --- | --- |
 | Modèle, intervalles, évaluation | Exécutés sur données Yahoo Finance, depuis un poste de l'équipe |
-| API, site, RAG, vérificateur, stockage | Testés : 111 tests, 94 % de couverture |
+| API, site, RAG, vérificateur, stockage | Testés : 128 tests, 94 % de couverture |
 | S3 et DynamoDB | Testés sur le simulateur moto |
 | Bedrock, S3 Vectors | Requêtes validées contre le modèle d'API de boto3, jamais appelés réellement |
 | Terraform, images Docker | Écrits, jamais appliqués ni construits : `terraform validate` et `docker build` tourneront en CI |
-| Yahoo Finance depuis AWS | **À tester** |
-| Hacker News, EDGAR, Reddit | Adaptateurs testés sur des réponses simulées, jamais appelés réellement |
+| Yahoo Finance, Hacker News | Appelés réellement depuis un poste de l'équipe ; **à tester** depuis Azure |
+| Azure : Terraform, Azure OpenAI | Terraform validé, pas encore appliqué. Voir [le guide](docs/azure.md) |
+| EDGAR, Reddit | Adaptateurs testés sur des réponses simulées, jamais appelés réellement |
 | Qualité du LLM réel, injections sur un vrai modèle | **À mesurer** avec `llm_eval` et `injection_eval --mode configured` |
 
 ## Qualité
