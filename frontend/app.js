@@ -154,14 +154,16 @@ function renderDrivers(forecast) {
   });
 }
 
-function renderMode(generation) {
+function renderMode(generation, passages) {
   const mode = $("mode");
+  const fictional = passages.some((p) => p.source === "Exemple fictif");
   const messages = {
-    demo: "Mode démonstration : le texte vient de règles simples, sans LLM. Les messages affichés sont fictifs.",
+    demo: "Mode démonstration : le texte vient de règles simples, sans LLM.",
     "repli-sans-llm": "Le texte du modèle n'a pas passé nos contrôles. Ce résumé a été écrit par le code.",
   };
-  mode.textContent = messages[generation.generator] || "";
-  mode.hidden = !messages[generation.generator];
+  const text = [messages[generation.generator], fictional ? "Les messages affichés sont fictifs." : ""];
+  mode.textContent = text.filter(Boolean).join(" ");
+  mode.hidden = !mode.textContent;
 }
 
 function render(analysis, history) {
@@ -178,7 +180,7 @@ function render(analysis, history) {
   renderClaims(analysis);
   $("limits").textContent = analysis.explanation.limits;
   renderDrivers(f);
-  renderMode(analysis.generation);
+  renderMode(analysis.generation, analysis.passages);
   $("vote-result").textContent = "";
   ["vote-yes", "vote-no"].forEach((id) => { $(id).disabled = false; });
   $("report").hidden = false;
@@ -281,7 +283,7 @@ async function loadReliability() {
     const m = await getJson("/v1/metrics");
     const names = { ridge: "Notre modèle (Ridge)", xgboost: "XGBoost", har: "HAR", persistence: "Volatilité récente reconduite", historical_mean: "Moyenne historique" };
     const intro = document.createElement("p");
-    intro.textContent = `Test sur ${m.dataset.tickers} titres, du ${dateFr(m.dataset.out_of_sample_start)} au ${dateFr(m.dataset.end)}, sans jamais utiliser le futur. Plus l'erreur est basse, mieux c'est.`;
+    intro.textContent = `Test sur ${m.dataset.tickers} titres, du ${dateFr(m.dataset.out_of_sample_start)} au ${dateFr(m.dataset.end)}, sans jamais utiliser le futur. Plus l'erreur est basse, mieux c'est. QLIKE pénalise surtout les sous-estimations.`;
     const rows = Object.entries(m.volatility.models).map(([key, v]) => [names[key], fr(v.mae, 3), fr(v.qlike, 3)]);
     const direction = document.createElement("p");
     direction.textContent = `Prédire la hausse ou la baisse du lendemain ne fonctionne pas sur ces données : ${fr(m.direction.xgboost.accuracy * 100)} % de réussite, contre ${fr(m.direction.always_up_accuracy * 100)} % en répondant toujours « hausse ». C'est pourquoi nous prévoyons le risque et non la direction.`;

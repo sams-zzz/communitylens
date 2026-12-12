@@ -25,7 +25,7 @@ def main() -> None:
             posts_file="evaluation_data/demo_posts.jsonl",
         )
     )
-    metrics = json.loads(Path("results/forecast_eval.json").read_text(encoding="utf-8"))
+    metrics = json.loads(Path("results/forecast_eval_yahoo.json").read_text(encoding="utf-8"))
     services.store.put_json("serving/metrics.json", metrics)
 
 

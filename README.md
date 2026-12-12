@@ -16,7 +16,7 @@ make demo    # télécharge le jeu public de prix et prépare les données
 make run     # site et API sur http://localhost:8000
 ```
 
-Cette démo utilise de vrais prix (jusqu'au 7 février 2018), mais des **messages fictifs** et un **mode sans LLM à règles simples**. L'interface l'indique par un bandeau. Pour un vrai LLM en local : `ollama pull mistral`, puis `CL_LLM_BACKEND=ollama make run`.
+Cette démo utilise de vrais prix (jusqu'au 7 février 2018), mais des **messages fictifs** et un **mode sans LLM à règles simples**. L'interface l'indique par un bandeau. Pour des prix récents et de vrais messages Hacker News : `make demo-yahoo`, puis `make run`. Pour un vrai LLM en local : `ollama pull mistral`, puis `CL_LLM_BACKEND=ollama make run`.
 
 Avec Docker : `make demo`, puis `docker compose up --build`. Streamlit est alors sur le port 8501.
 
@@ -40,33 +40,40 @@ Le déploiement suit deux étapes : Docker sur EC2, puis serverless. Voir [le gu
 
 ## Résultats mesurés
 
-Walk-forward sur les 30 titres du Dow Jones de février 2018, 20 054 prévisions hors échantillon entre mai 2015 et février 2018, embargo de 5 jours. Détail : [`results/forecast_eval.json`](results/forecast_eval.json). Pour reproduire : `make evaluate`.
+Walk-forward sur 28 titres, avec des prix Yahoo Finance : 54 404 prévisions entre février 2019 et novembre 2026, embargo de 5 jours. Détail : [`results/forecast_eval_yahoo.json`](results/forecast_eval_yahoo.json). Pour reproduire : `make evaluate-yahoo`.
 
-| Modèle de volatilité à 5 jours | MAE (log) | QLIKE | R² face à la moyenne historique |
+| Modèle de volatilité à 5 jours | MAE (log) | R² face à la moyenne historique | QLIKE |
 | --- | --- | --- | --- |
-| Ridge (retenu) | 0,424 | 0,897 | 0,144 |
-| XGBoost | 0,427 | 0,920 | 0,133 |
-| HAR | 0,436 | 0,925 | 0,097 |
-| Moyenne historique | 0,463 | 0,941 | 0,000 |
-| Volatilité sur 20 jours reconduite | 0,485 | 0,929 | -0,127 |
+| Ridge (retenu) | 0,407 | 0,241 | 0,810 |
+| XGBoost | 0,411 | 0,224 | 0,873 |
+| HAR | 0,418 | 0,198 | 0,897 |
+| Moyenne historique | 0,462 | 0,000 | 1,785 |
+| Volatilité sur 20 jours reconduite | 0,462 | 0,027 | 0,729 |
 
-| Intervalle adaptatif | Cible | Couverture réelle |
-| --- | --- | --- |
-| Niveau 80 % | 80,0 % | 79,7 % |
-| Niveau 90 % | 90,0 % | 89,6 % |
+Ridge a l'erreur la plus faible en log, mais **la volatilité reconduite a un meilleur QLIKE moyen** (p < 0,001), car elle surestime le risque ; le QLIKE médian reste favorable à Ridge (0,216 contre 0,262). Ridge ne se distingue pas significativement de XGBoost (p = 0,09). Voir [`results/qlike_diagnostic.json`](results/qlike_diagnostic.json) et l'ADR 2.
 
-**Prédire la direction ne marche pas ici :** XGBoost obtient 50,6 % de réussite et une AUC de 0,504, contre 51,7 % en répondant toujours « hausse ».
+| Intervalle adaptatif | Cible | Couverture réelle | Par titre |
+| --- | --- | --- | --- |
+| Niveau 80 % | 80,0 % | 80,0 % | 79,6 à 80,4 % |
+| Niveau 90 % | 90,0 % | 89,9 % | 89,5 à 90,1 % |
+
+La méthode adaptative vise ce taux par construction : la largeur de l'intervalle compte autant que sa couverture.
+
+**Prédire la direction ne marche pas ici :** XGBoost obtient 51,0 % de réussite et une AUC de 0,498, contre 52,1 % en répondant toujours « hausse ».
+
+Un premier test sur 2015-2018 (`results/forecast_eval.json`, `make evaluate`) donne les mêmes conclusions sur la direction et l'intervalle.
 
 ## État du projet
 
 | Élément | État |
 | --- | --- |
-| Modèle, intervalles, évaluation | Exécutés sur données réelles |
+| Modèle, intervalles, évaluation | Exécutés sur données Yahoo Finance, depuis un poste de l'équipe |
 | API, site, RAG, vérificateur, stockage | Testés : 111 tests, 94 % de couverture |
 | S3 et DynamoDB | Testés sur le simulateur moto |
 | Bedrock, S3 Vectors | Requêtes validées contre le modèle d'API de boto3, jamais appelés réellement |
 | Terraform, images Docker | Écrits, jamais appliqués ni construits : `terraform validate` et `docker build` tourneront en CI |
-| Yahoo Finance, Hacker News, EDGAR, Reddit | Adaptateurs testés sur des réponses simulées, jamais appelés réellement |
+| Yahoo Finance depuis AWS | **À tester** |
+| Hacker News, EDGAR, Reddit | Adaptateurs testés sur des réponses simulées, jamais appelés réellement |
 | Qualité du LLM réel, injections sur un vrai modèle | **À mesurer** avec `llm_eval` et `injection_eval --mode configured` |
 
 ## Qualité

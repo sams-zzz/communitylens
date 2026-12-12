@@ -48,7 +48,7 @@ terraform apply -var image_tag=v1 -var budget_email=VOUS@example.org
 
 # 4. Publier le site et les résultats
 aws s3 sync ../../frontend "s3://$(terraform output -raw site_bucket)" --delete
-aws s3 cp ../../results/forecast_eval.json "s3://$(terraform output -raw data_bucket)/serving/metrics.json"
+aws s3 cp ../../results/forecast_eval_yahoo.json "s3://$(terraform output -raw data_bucket)/serving/metrics.json"
 
 # 5. Lancer le job une première fois
 aws lambda invoke --function-name "$(terraform output -raw job_function)" --cli-read-timeout 900 /dev/stdout

@@ -43,6 +43,6 @@ jobs:
           echo "DATA_BUCKET=$(terraform output -raw data_bucket)" >> "$GITHUB_ENV"
       - name: Publier le site et les résultats d'évaluation
         run: |
-          aws s3 cp results/forecast_eval.json "s3://$DATA_BUCKET/serving/metrics.json"
+          aws s3 cp results/forecast_eval_yahoo.json "s3://$DATA_BUCKET/serving/metrics.json"
           aws s3 sync frontend "s3://$SITE_BUCKET" --delete
           aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths "/*"

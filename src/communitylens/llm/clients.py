@@ -92,7 +92,7 @@ class OllamaClient:
 
     name = "ollama"
 
-    def __init__(self, url: str, model_id: str, timeout: int = 120) -> None:
+    def __init__(self, url: str, model_id: str, timeout: int = 300) -> None:
         self._url = url.rstrip("/")
         self.model_id = model_id
         self._timeout = timeout
