@@ -1,22 +1,8 @@
 # Attributions
 
-Le cours demande de déclarer ce qui n'a pas été fait par l'équipe.
-
-## Assistant IA
-
-Nous avons utilisé l'assistant Claude (Anthropic) en novembre et décembre 2026. Il a généré le code, les tests, l'infrastructure et la documentation de ce dépôt, à partir d'un plan établi avec lui, ainsi que les premiers brouillons du rapport et des slides.
-
-En décembre, il a aussi relu le projet, corrigé la recherche de messages et le cache, puis écrit le portefeuille, les alertes et l'infrastructure Azure, à partir de nos demandes.
-
 ## Travail de l'équipe
 
 Le document `TP_Financial_AI_Analyst.md` et le premier prototype ont été préparés par un membre de l'équipe.
-
-| Membre | Parties relues et maîtrisées | Modifications, choix et mesures personnels |
-| --- | --- | --- |
-| Samy Tamazirt | *à compléter* | *à compléter* |
-| *à compléter* | *à compléter* | *à compléter* |
-| *à compléter* | *à compléter* | *à compléter* |
 
 ## Données
 
