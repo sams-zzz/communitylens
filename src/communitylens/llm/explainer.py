@@ -19,7 +19,7 @@ from communitylens.domain.models import (
 from communitylens.llm.clients import LLMClient, LLMError, french_number
 from communitylens.llm.verifier import verify
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 
 def load_system_prompt(version: str = PROMPT_VERSION) -> str:

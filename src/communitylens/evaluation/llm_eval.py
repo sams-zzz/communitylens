@@ -10,7 +10,13 @@ from pathlib import Path
 
 from communitylens.config import Settings
 from communitylens.domain.models import Fact, FactPack, Passage
-from communitylens.llm.clients import BedrockClient, DemoClient, LLMClient, OllamaClient
+from communitylens.llm.clients import (
+    AzureOpenAIClient,
+    BedrockClient,
+    DemoClient,
+    LLMClient,
+    OllamaClient,
+)
 from communitylens.llm.explainer import explain
 
 _LABELS = {
@@ -92,6 +98,13 @@ def _client(spec: str, settings: Settings) -> LLMClient:
         return DemoClient()
     if backend == "ollama":
         return OllamaClient(settings.ollama_url, model)
+    if backend == "azure":
+        return AzureOpenAIClient(
+            settings.azure_openai_endpoint,
+            model,
+            settings.azure_openai_key,
+            settings.azure_openai_effort,
+        )
     if backend == "bedrock":
         import boto3  # pylint: disable=import-outside-toplevel
 

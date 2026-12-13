@@ -1,6 +1,6 @@
 # Déploiement sur Azure
 
-Le Terraform est validé (`terraform validate`), mais pas encore appliqué. Région : `italynorth`, car l'abonnement étudiant n'autorise ni la France ni `westeurope`.
+Déployé le 13 décembre 2026. Région : `italynorth`, car l'abonnement étudiant n'autorise ni la France ni `westeurope`.
 
 | Besoin | Service |
 | --- | --- |

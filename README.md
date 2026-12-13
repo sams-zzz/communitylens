@@ -83,14 +83,15 @@ Le risque est légèrement surestimé, dans le sens de la prudence.
 | Élément | État |
 | --- | --- |
 | Modèle, intervalles, évaluation | Exécutés sur données Yahoo Finance, depuis un poste de l'équipe |
-| API, site, RAG, vérificateur, stockage | Testés : 128 tests, 94 % de couverture |
+| API, site, RAG, vérificateur, stockage | Testés : 131 tests, 94 % de couverture |
 | S3 et DynamoDB | Testés sur le simulateur moto |
 | Bedrock, S3 Vectors | Requêtes validées contre le modèle d'API de boto3, jamais appelés réellement |
 | Terraform, images Docker | Écrits, jamais appliqués ni construits : `terraform validate` et `docker build` tourneront en CI |
-| Yahoo Finance, Hacker News | Appelés réellement depuis un poste de l'équipe ; **à tester** depuis Azure |
-| Azure : Terraform, Azure OpenAI | Terraform validé, pas encore appliqué. Voir [le guide](docs/azure.md) |
+| Yahoo Finance, Hacker News | Appelés réellement, depuis un poste de l'équipe et depuis Azure |
+| Azure : Container Apps, job quotidien, Azure OpenAI | Déployé et exécuté le 13 décembre 2026. Voir [le guide](docs/azure.md) |
 | EDGAR, Reddit | Adaptateurs testés sur des réponses simulées, jamais appelés réellement |
-| Qualité du LLM réel, injections sur un vrai modèle | **À mesurer** avec `llm_eval` et `injection_eval --mode configured` |
+| Injections sur le vrai modèle (`gpt-5.4-mini`) | 12 attaques, aucune reprise par l'outil : [`results/injection_eval_azure.json`](results/injection_eval_azure.json) |
+| Qualité du LLM réel | 5 exemples justes sur 5, mais écrits à la main et utilisés pour régler le prompt : **un vrai jeu annoté reste à faire** |
 
 ## Qualité
 

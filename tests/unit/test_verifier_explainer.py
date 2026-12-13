@@ -5,7 +5,7 @@ import pytest
 from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 
-from communitylens.domain.models import Claim, Explanation
+from communitylens.domain.models import Claim, Explanation, Fact
 from communitylens.llm.clients import (
     BedrockClient,
     DemoClient,
@@ -96,6 +96,32 @@ def test_investment_advice_is_rejected(pack, text):
 def test_definitive_claim_needs_a_fact(pack):
     claim = Claim(text="Le fil a raison [P1]", status="soutenue", evidence=["P1"])
     assert "affirmation tranchée sans fait" in verify(_with(claims=[claim]), pack)
+
+
+def test_bracketed_evidence_is_normalized_but_still_checked(pack):
+    claim = Claim(text="Texte [P1]", status="non_verifiable", evidence=["[P1]"])
+    assert claim.evidence == ["P1"] and not verify(_with(claims=[claim]), pack)
+    unknown = Claim(text="Texte [P1]", status="non_verifiable", evidence=["P1", "[P7]"])
+    assert "preuve inconnue : P7" in verify(_with(claims=[unknown]), pack)
+
+
+def test_only_durations_named_by_a_fact_are_allowed(pack):
+    facts = pack.facts + [Fact(id="F4", label="Variation du cours sur 1 mois (%)", value=-4.7)]
+    longer = pack.model_copy(update={"facts": facts})
+    assert not verify(_with(summary="Baisse de 4,7 % sur 1 mois [F4]."), longer)
+    assert verify(_with(summary="Baisse de 4,7 % sur 3 mois [F4]."), longer)
+    assert verify(_with(summary="Baisse de 1 % [F4]."), longer)
+
+
+def test_thousands_separators_are_one_number(pack):
+    passage = pack.passages[0].model_copy(update={"text": "He sold 1,050,100 shares"})
+    other = pack.model_copy(update={"passages": [passage]})
+    good_claim = Claim(
+        text="Vente de 1 050 100 titres [P1]", status="non_verifiable", evidence=["P1"]
+    )
+    bad_claim = good_claim.model_copy(update={"text": "Vente de 1 050 200 titres [P1]"})
+    assert not verify(_with(claims=[good_claim]), other)
+    assert verify(_with(claims=[bad_claim]), other)
 
 
 def test_claim_needs_a_passage(pack):

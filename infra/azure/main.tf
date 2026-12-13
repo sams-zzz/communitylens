@@ -114,6 +114,15 @@ resource "azurerm_role_assignment" "llm" {
 
 # Le mode par défaut, « Express », refuse les disques partagés. azurerm ne permet pas encore de
 # choisir le mode : l'environnement passe donc par azapi.
+# Permet à la personne qui déploie de lancer le benchmark du LLM depuis son poste.
+data "azurerm_client_config" "current" {}
+
+resource "azurerm_role_assignment" "developer" {
+  scope                = azurerm_cognitive_account.openai.id
+  role_definition_name = "Cognitive Services OpenAI User"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
 resource "azapi_resource" "environment" {
   type      = "Microsoft.App/managedEnvironments@2026-07-01"
   name      = "cae-${var.project}-std"

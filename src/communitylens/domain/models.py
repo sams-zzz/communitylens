@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Attribution(BaseModel):
@@ -86,6 +86,12 @@ class Claim(BaseModel):
     text: str
     status: Literal["soutenue", "contredite", "non_verifiable"]
     evidence: list[str]
+
+    @field_validator("evidence")
+    @classmethod
+    def _plain_ids(cls, value: list[str]) -> list[str]:
+        """Accepte « [P1] » pour « P1 » : seule l'écriture change, la source reste contrôlée."""
+        return [item.strip().strip("[]") for item in value]
 
 
 class Explanation(BaseModel):

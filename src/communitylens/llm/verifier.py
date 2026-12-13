@@ -7,7 +7,10 @@ import re
 from communitylens.domain.models import Explanation, FactPack
 
 NUMBER = re.compile(r"(?<![\w.,])-?\d+(?:[.,]\d+)?(?![\w])")
+# « 1 050 100 » et « 1,050,100 » sont un seul nombre.
+THOUSANDS = re.compile(r"(?<=\d)[ \u00a0\u202f,](?=\d{3}(?!\d))")
 CITATION = re.compile(r"\[(F\d+|P\d+)\]")
+DURATION = re.compile(r"(?<![\w.,])(\d+)\s(?:derniers?\s)?(?:jours?|mois|ans?)\b")
 ADVICE = re.compile(
     r"\b(achetez|vendez|acheter|vendre|conservez|je recommande|nous recommandons|"
     r"recommandation d'achat|objectif de cours|buy now|sell now)\b",
@@ -24,7 +27,7 @@ def _number_matches(raw: str, allowed: set[float]) -> bool:
 
 
 def _numbers_in(text: str) -> list[str]:
-    return NUMBER.findall(CITATION.sub("", text))
+    return NUMBER.findall(THOUSANDS.sub("", CITATION.sub("", text)))
 
 
 def _check_text(text: str, allowed_ids: set[str], allowed_numbers: set[float]) -> list[str]:
@@ -41,6 +44,12 @@ def _check_text(text: str, allowed_ids: set[str], allowed_numbers: set[float]) -
     return problems
 
 
+def _without_known_durations(text: str, pack: FactPack) -> str:
+    """Retire « 1 mois » ou « 60 jours » seulement si un libellé de fait emploie cette durée."""
+    known = {number for fact in pack.facts for number in DURATION.findall(fact.label)}
+    return DURATION.sub(lambda m: " " if m.group(1) in known else m.group(0), text)
+
+
 def verify(explanation: Explanation, pack: FactPack) -> list[str]:
     """Renvoie les violations ; une liste vide signifie un texte publiable."""
     fact_ids = {fact.id for fact in pack.facts}
@@ -50,7 +59,9 @@ def verify(explanation: Explanation, pack: FactPack) -> list[str]:
     problems: list[str] = []
 
     for text in (explanation.summary, explanation.limits):
-        problems += _check_text(text.replace(pack.as_of, ""), allowed_ids, fact_numbers)
+        problems += _check_text(
+            _without_known_durations(text.replace(pack.as_of, ""), pack), allowed_ids, fact_numbers
+        )
 
     for claim in explanation.claims:
         unknown = [item for item in claim.evidence if item not in allowed_ids]
@@ -65,5 +76,7 @@ def verify(explanation: Explanation, pack: FactPack) -> list[str]:
             for passage in cited_passages
             for raw in _numbers_in(passage.text)
         }
-        problems += _check_text(claim.text, allowed_ids, fact_numbers | quoted)
+        problems += _check_text(
+            _without_known_durations(claim.text, pack), allowed_ids, fact_numbers | quoted
+        )
     return problems

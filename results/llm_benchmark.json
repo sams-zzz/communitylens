@@ -1,0 +1,24 @@
+[
+  {
+    "model": "gpt-5.4-mini",
+    "cases": 5,
+    "macro_f1": 1.0,
+    "accuracy": 1.0,
+    "accepted_first_try": 0.8,
+    "fallback_rate": 0.0,
+    "latency_median_ms": 4809,
+    "latency_max_ms": 9563,
+    "cost_per_analysis_usd": 0.0
+  },
+  {
+    "model": "regles-sans-llm",
+    "cases": 5,
+    "macro_f1": 0.778,
+    "accuracy": 0.8,
+    "accepted_first_try": 1.0,
+    "fallback_rate": 0.0,
+    "latency_median_ms": 19,
+    "latency_max_ms": 36,
+    "cost_per_analysis_usd": 0.0
+  }
+]
