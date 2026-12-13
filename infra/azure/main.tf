@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.40"
     }
+    azapi = {
+      source  = "azure/azapi"
+      version = "~> 2.0"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
@@ -17,6 +21,10 @@ provider "azurerm" {
   subscription_id = var.subscription_id
   # Les fournisseurs nécessaires sont déjà enregistrés sur l'abonnement étudiant.
   resource_provider_registrations = "none"
+}
+
+provider "azapi" {
+  subscription_id = var.subscription_id
 }
 
 resource "random_string" "suffix" {
@@ -104,16 +112,42 @@ resource "azurerm_role_assignment" "llm" {
   principal_id         = azurerm_user_assigned_identity.app.principal_id
 }
 
-resource "azurerm_container_app_environment" "main" {
-  name                       = "cae-${var.project}"
-  resource_group_name        = azurerm_resource_group.main.name
-  location                   = azurerm_resource_group.main.location
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+# Le mode par défaut, « Express », refuse les disques partagés. azurerm ne permet pas encore de
+# choisir le mode : l'environnement passe donc par azapi.
+resource "azapi_resource" "environment" {
+  type      = "Microsoft.App/managedEnvironments@2026-07-01"
+  name      = "cae-${var.project}-std"
+  parent_id = azurerm_resource_group.main.id
+  location  = azurerm_resource_group.main.location
+
+  schema_validation_enabled = false
+
+  body = {
+    properties = {
+      environmentMode  = "WorkloadProfiles"
+      workloadProfiles = [{ name = "Consumption", workloadProfileType = "Consumption" }]
+      appLogsConfiguration = {
+        destination = "log-analytics"
+        logAnalyticsConfiguration = {
+          customerId = azurerm_log_analytics_workspace.main.workspace_id
+        }
+      }
+    }
+  }
+  sensitive_body = {
+    properties = {
+      appLogsConfiguration = {
+        logAnalyticsConfiguration = {
+          sharedKey = azurerm_log_analytics_workspace.main.primary_shared_key
+        }
+      }
+    }
+  }
 }
 
 resource "azurerm_container_app_environment_storage" "data" {
   name                         = "runtime"
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.environment.id
   account_name                 = azurerm_storage_account.data.name
   access_key                   = azurerm_storage_account.data.primary_access_key
   share_name                   = azurerm_storage_share.data.name
@@ -123,8 +157,9 @@ resource "azurerm_container_app_environment_storage" "data" {
 resource "azurerm_container_app" "api" {
   name                         = "${var.project}-api"
   resource_group_name          = azurerm_resource_group.main.name
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.environment.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
   depends_on                   = [azurerm_role_assignment.llm]
 
   identity {
@@ -198,9 +233,10 @@ resource "azurerm_container_app_job" "daily" {
   name                         = "${var.project}-job"
   resource_group_name          = azurerm_resource_group.main.name
   location                     = azurerm_resource_group.main.location
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.environment.id
   replica_timeout_in_seconds   = 1800
   replica_retry_limit          = 1
+  workload_profile_name        = "Consumption"
 
   # Du mardi au samedi à 5 h UTC : la séance américaine de la veille est complète.
   schedule_trigger_config {
